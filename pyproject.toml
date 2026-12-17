@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "denest"
+version = "0.1.0"
+description = "Differential-evolution nested sampling in pure JAX: evidence and posterior, generation-parallel (GPU friendly)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["jax>=0.4.30"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+bench = ["matplotlib", "emcee"] # plus, for the comparisons: handley-lab/blackjax, pypolychord (see README)
+progress = ["tqdm"]
+gpu = ["jax[cuda12]"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [
+    "benchmarks/validation",
+    "src",
+    "benchmarks",
+    "tests",
+] # tests run from a checkout without installing
+markers = ["slow: long-running case (deselect with -m 'not slow')"]
+
+[tool.black]
+line_length = 88

@@ -1,0 +1,1 @@
+Slow statistical validation of the samplers against exact truths (multi-seed, analytic or quadrature references, known `xfail` shortfalls): run manually with `pytest benchmarks/validation` (`-m "not slow"` for the faster subset); the fast unit tests are `pytest` in `tests/`.

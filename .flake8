@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 88
+extend-select =
+extend-ignore = E203
+extend-exclude = build,*.egg-info
+per-file-ignores =

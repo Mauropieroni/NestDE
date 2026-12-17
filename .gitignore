@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+.python-version
+.vscode/
+
+
+
+# outputs of the benchmark scripts (regenerate with benchmarks/run_all.py)
+logs/
+logs_adapt/
+results/
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
