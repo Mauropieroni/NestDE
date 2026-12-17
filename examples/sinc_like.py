@@ -10,7 +10,6 @@ Needs matplotlib.
 import jax
 import jax.numpy as jnp
 import numpy as np
-import matplotlib.pyplot as plt
 import corner
 
 from denest import evidence, make_sampler, posterior
@@ -66,8 +65,9 @@ v = jax.random.uniform(jax.random.key(3), (20000, d))
 ref = jnp.interp(v, cdf, grid)
 
 xx = np.array(x)
-# exact 1-D moments (same for every coordinate): the mean vanishes by symmetry, and since
-# t^2 sinc(s t)^2 = sin(pi s t)^2 / (pi s)^2 the variance is set by the prior width, not s:
+# exact 1-D moments (same for every coordinate): the mean vanishes by symmetry, and
+# since t^2 sinc(s t)^2 = sin(pi s t)^2 / (pi s)^2 the variance is set by the prior
+# width, not s:
 # var = [hi - sin(2 pi s hi) / (2 pi s)] / [(pi s)^2 * int_{-hi}^{hi} sinc(s t)^2 dt]
 truth_mean = jnp.sum(grid * p1) / jnp.sum(p1)
 truth_std = jnp.sqrt(jnp.sum(grid**2 * p1) / jnp.sum(p1) - truth_mean**2)
