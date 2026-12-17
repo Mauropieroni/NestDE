@@ -1,4 +1,4 @@
-"""Unit tests of denest.sampler.make_sampler on a tiny 2-D problem.
+"""Unit tests of nestde.sampler.make_sampler on a tiny 2-D problem.
 
 The problem: a Gaussian of width 0.1 centred at theta = (5.5, 5.5) with the prior
 theta = u + 5 (u uniform in the unit cube), so the exact evidence is
@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from denest import sampler as dn
+from nestde import sampler as dn
 
 D, N, K, M = 2, 60, 15, 4  # dimension, live points, batch size, DE steps per walker
 SIGMA = 0.1
@@ -134,3 +134,16 @@ def test_no_warning_when_the_buffer_is_large_enough(run):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         run(jax.random.key(5))
+
+
+# -------------------------------------------------------------- clustering
+def test_clustering_still_converges():
+    # a single unimodal blob: one cluster, the moves are the default ones; the run
+    # must stay valid and converge to the right evidence
+    run = dn.make_sampler(
+        loglike, D, prior_transform=shift, nlive=N, nbatch=K, nsteps=M, clustering=True
+    )
+    res = run(jax.random.key(0))
+    assert bool(jnp.all(jnp.isfinite(res.u))) and bool(jnp.all(jnp.isfinite(res.logl)))
+    logz, err = evidence(res, jax.random.key(1), nsim=200)
+    assert abs(logz - TRUE_LOGZ) < 4 * err

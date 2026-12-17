@@ -1,4 +1,4 @@
-"""Make `denest` (src/) and the validation cases (benchmarks/validation/) importable
+"""Make `nestde` (src/) and the validation cases (benchmarks/validation/) importable
 when a script is run uninstalled."""
 
 import sys

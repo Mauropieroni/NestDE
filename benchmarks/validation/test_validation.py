@@ -2,7 +2,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from denest import sampler as dn
+from nestde import sampler as dn
 from cases import (
     all_cases,
     build,
@@ -18,8 +18,7 @@ CASES = all_cases()
 
 # Known shortfalls of the DEFAULT settings (2d+8 steps, nlive 500): documented, not
 # hidden.  They are xfail (non-strict) so the suite stays green while the failure stays
-# visible; see the report section "Software tests" and docs/ADAPTATION.md.  An xpass
-# means a fix worked: remove the entry.
+# visible.  An xpass means a fix worked: remove the entry.
 UNDER_MIXED = "under-mixing at 2d+8 steps: logZ biased high (~+2.5 nats)"
 ROSEN20 = "curved ridge in d=20: {}, not fixed by step adaptation"
 MODE_DRIFT = "mode-weight drift from cloning (needs larger nlive / cross-mode moves)"

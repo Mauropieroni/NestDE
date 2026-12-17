@@ -1,3 +1,4 @@
+# Build files
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -9,12 +10,21 @@ venv/
 .python-version
 .vscode/
 
-
-
-# outputs of the benchmark scripts (regenerate with benchmarks/run_all.py)
+# outputs of the benchmark scripts and notebooks
 logs/
 logs_adapt/
 results/
+
+# data files: the repository contains none (the notebooks and scripts regenerate them)
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+*.fits
+notebooks/data/
+
 # LaTeX build files
 *.aux
 *.log
@@ -22,3 +32,8 @@ results/
 *.toc
 *.fls
 *.fdb_latexmk
+
+# other stuff 
+*.pdf
+*.png
+*.sh

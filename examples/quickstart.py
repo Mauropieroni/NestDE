@@ -1,30 +1,27 @@
-"""Smallest useful example: evidence and posterior of a 5-D Gaussian (exact logZ
-known)."""
+"""Evidence and posterior of a 15-dimensional Gaussian, whose ln Z is known exactly."""
 
 import jax
 import jax.numpy as jnp
 
-from denest import evidence, make_sampler, posterior
+from nestde import evidence, make_sampler, posterior
 
 jax.config.update("jax_enable_x64", True)
 
-# Gaussian of width s centred in the unit cube: logZ = d * log(s * sqrt(2 pi))
+# Gaussian of width s centered in the unit hypercube: ln Z = d ln(s sqrt(2 pi))
 d, s = 15, 0.05
 
-# Number of live points: 10 * d is a good starting point, but less than 1000 is not
-# recommended for d > 10 (the sampler will converge but the error bar will be
-# underestimated).
+# number of live points N (the default would be max(500, 20 d))
 nlive = max(10 * d, 5000)
 
 
 def loglike(u):
-    """One point of the unit cube -> scalar (vmapped over the walkers internally)."""
+    """Log-likelihood of one point of the unit hypercube, shape (d,) -> float."""
     return -0.5 * jnp.sum(((u - 0.5) / s) ** 2)
 
 
 run = make_sampler(loglike, d, nlive=nlive)
 res = run(jax.random.key(0))
-# error bar from sampling the volume shrinkage
+# error from simulating the shrinkage of the prior volume
 logz, err = evidence(res, jax.random.key(1))
 x, ess = posterior(res, jax.random.key(2), nsamples=5000)
 exact = d * jnp.log(s * jnp.sqrt(2 * jnp.pi))

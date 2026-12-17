@@ -1,4 +1,4 @@
-"""Benchmark / test cases for the DE nested sampler.
+"""Test and benchmark cases of NestDE with exact references.
 
 Every case has a single-point `loglike` (vmapped by the sampler), an optional
 `prior_transform`, a reference logZ and a list of `stats`: (name, f, ref) where
@@ -8,16 +8,19 @@ expressed this way.
 """
 
 import functools
+import os
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple, Union
 
 import jax
 import jax.numpy as jnp
 import numpy as np  # only the Generator stream that defines the mixture centres
 
-from denest import sampler as dn
+from nestde import sampler as dn
 
-jax.config.update("jax_enable_x64", True)  # the reference truths need float64
+# the reference truths need double precision
+if "JAX_ENABLE_X64" not in os.environ:  # JAX_ENABLE_X64=0 keeps single precision
+    jax.config.update("jax_enable_x64", True)
 
 
 @dataclass
@@ -25,7 +28,7 @@ class Case:
     name: str
     ndim: int
     loglike: Callable
-    logz_ref: float
+    logz_ref: Union[float, jax.Array]
     prior_transform: Optional[Callable] = None
     stats: List[Tuple[str, Callable, jax.Array]] = field(default_factory=list)
     config: dict = field(default_factory=dict)
@@ -287,7 +290,7 @@ def build_with(case, **config):
 
 @functools.lru_cache(maxsize=None)
 def run_case(name, seed=0):
-    """Cached (result, logz, err, samples, ess); not timed, see bench.py."""
+    """Cached (result, logz, err, samples, ess); not timed."""
     case = all_cases()[name]
     key = jax.random.PRNGKey(seed)
     k_run, k_ev, k_post = jax.random.split(key, 3)

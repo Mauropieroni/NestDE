@@ -2,7 +2,7 @@
 
 Three well separated Gaussian modes in 4-D with unequal weights.  Blue: samples from
 the sampler; black: the exact (reference) posterior.  Needs matplotlib.  With many
-modes use a large nlive: modes with few live points drift in weight (see the report).
+modes use a large nlive: the weights of modes with few live points are noisy.
 """
 
 import jax
@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 from jax.scipy.special import logsumexp
 
-from denest import evidence, make_sampler, posterior
+from nestde import evidence, make_sampler, posterior
 
 jax.config.update("jax_enable_x64", True)
 
@@ -46,7 +46,7 @@ for i in range(d):
         if j > i:
             a.axis("off")
         elif i == j:
-            a.hist(x[:, i], edges, density=True, color="C0", alpha=0.6, label="denest")
+            a.hist(x[:, i], edges, density=True, color="C0", alpha=0.6, label="nestde")
             a.hist(
                 ref[:, i],
                 edges,
@@ -65,4 +65,4 @@ for i in range(d):
         a.set_yticks([])
 ax[0, 0].legend(fontsize=7, loc="upper right")
 fig.savefig("multimodal_corner.png", dpi=120)
-print("saved multimodal_corner.png (blue: denest, black: exact posterior)")
+print("saved multimodal_corner.png (blue: nestde, black: exact posterior)")

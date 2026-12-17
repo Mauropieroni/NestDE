@@ -1,4 +1,4 @@
-"""Unit tests of denest.adaptive.make_sampler (bandit over step scale and crossover).
+"""Unit tests of nestde.adaptive.make_sampler (bandit over step scale and crossover).
 
 Same tiny 2-D problem as tests/test_sampler.py (exact logZ = 2 log(0.1 sqrt(2 pi)),
 prior theta = u + 5); one compiled bandit sampler is shared by all tests.
@@ -8,13 +8,13 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from denest import adaptive as da
+from nestde import adaptive as da
 
 D, N, K, M = 2, 60, 15, 4
 SIGMA = 0.1
 TRUE_LOGZ = 2 * jnp.log(SIGMA * jnp.sqrt(2 * jnp.pi))
 
-# the alarm is unreliable at this size (docs/ADAPTATION.md); tests check results
+# the under-mixing alarm is unreliable at this size; the tests check the results
 pytestmark = pytest.mark.filterwarnings("ignore:under-mixing diagnostics")
 
 
@@ -118,6 +118,28 @@ def test_too_few_survivors_raises():
         da.make_sampler(loglike, D, nlive=20, nbatch=17)
 
 
-def test_default_adapt_is_a_plain_fixed_step_sampler():
+def test_default_adapt_is_the_bandit():
+    # see report.tex "Adaptive step strategy": baked in as the module default
+    # after the small-to-large sweep found it a broad win (rosenbrock_chain
+    # excepted -- pass adapt={"arms": "none"} there)
     ad = da.DEFAULT_ADAPT
-    assert ad["arms"] == "none" and ad["steps"] is False and ad["local"] is False
+    assert ad["arms"] == "bandit" and ad["steps"] is False and ad["local"] is False
+
+
+def test_default_nsteps_is_max_3d_50_with_the_bandit_but_2d_plus_8_without():
+    run_bandit = da.make_sampler(loglike, D, prior_transform=shift, nlive=N, nbatch=K)
+    res = run_bandit(jax.random.key(0))
+    assert res.diag is not None
+    assert bool(jnp.all(res.diag["steps"] == max(3 * D, 50)))
+    run_plain = da.make_sampler(
+        loglike, D, prior_transform=shift, nlive=N, nbatch=K, adapt={"arms": "none"}
+    )
+    res2 = run_plain(jax.random.key(0))
+    assert int(res2.neval) == int(res2.niter) * K * (2 * D + 8)
+
+
+def test_default_settings():
+    assert da.default_settings(2) == dict(nlive=500, nbatch=250, nsteps=50, dlogz=0.1,
+                                          max_dead=300000)
+    assert da.default_settings(100) == dict(nlive=2000, nbatch=1000, nsteps=300,
+                                            dlogz=0.1, max_dead=1200000)

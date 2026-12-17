@@ -1,20 +1,41 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "denest"
-version = "0.1.0"
-description = "Differential-evolution nested sampling in pure JAX: evidence and posterior, generation-parallel (GPU friendly)."
+name = "nestde"
+version = "1.0.0"
+description = "Batched nested sampling with adaptive differential-evolution moves (NS-ADE) in JAX: evidence and posterior, on CPU and GPU."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Chiara Cecchini", email = "chiara.cecchini@csic.es" },
+    { name = "Mauro Pieroni", email = "mauro.pieroni@csic.es" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+]
 dependencies = ["jax>=0.4.30"]
+
+[project.urls]
+Homepage = "https://github.com/Mauropieroni/NestDE"
+Repository = "https://github.com/Mauropieroni/NestDE"
 
 [project.optional-dependencies]
 test = ["pytest"]
-bench = ["matplotlib", "emcee"] # plus, for the comparisons: handley-lab/blackjax, pypolychord (see README)
+bench = ["matplotlib"] # plus, for benchmarks/compare.py: the "compare" extra
 progress = ["tqdm"]
 gpu = ["jax[cuda12]"]
+notebooks = ["matplotlib", "scipy", "jupyter", "imageio-ffmpeg"] # imageio-ffmpeg: MP4s of assets/animations
+# samplers of the comparisons (Appendix C, Tables V and VI; Appendix D); not needed by the tests
+compare = ["scipy", "dynesty", "ultranest", "pypolychord", "blackjax==1.6.2"] # compare.py, run_blackjax.py nss
+compare-aw = [ # run_blackjax.py aw and run_bilby.py, in a separate environment (other blackjax)
+    "blackjax @ git+https://github.com/handley-lab/blackjax@dedbf11da33eb5ca286f6731e2c51f2b254b953f",
+    "bilby==2.8.2",
+    "dynesty==3.1.0",
+] # plus a clone of github.com/mrosep/blackjax_ns_gw at 74b6609 (--kernel-dir)
 
 [tool.setuptools.packages.find]
 where = ["src"]
