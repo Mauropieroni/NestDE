@@ -1,17 +1,7 @@
-"""Optional progress reporting for the jitted nested-sampling loop.
+"""Progress display of a run: a tqdm bar if tqdm is installed, else one status line.
 
-The loop calls `jax.debug.callback` once per iteration (one generation of K
-replacements, so a few hundred calls per run: negligible next to the likelihood
-calls).  The callback lives on the host and updates a `tqdm` bar if `tqdm` is
-installed, otherwise a one-line `\\r` status on stderr.
-
-What the numbers mean (the total number of iterations is not known in advance):
-  it     iterations done, each deleting `nbatch` points
-  logX   log prior volume of the current contour (falls by ~ ln(N/(N-K)) per it)
-  logZ   evidence accumulated in the dead points so far
-  gap    how much the live points could still add to logZ (in nats); the run
-         stops when this drops below `dlogz`, so the bar is finished when
-         gap -> dlogz
+Shown per iteration: iterations, ln X, ln Z of the dead points so far, and the gap
+ln(Z + Z_live) - ln Z; the run stops when the gap falls below dlogz.
 """
 
 import sys
@@ -19,9 +9,13 @@ import time
 
 
 class Progress:
-    """Host-side progress display; one instance per run."""
+    """Progress display of one run, updated from the compiled loop on the host.
+
+    Progress(nlive, nbatch, nsteps, dlogz): N, K, steps per new point, stopping gap.
+    """
 
     def __init__(self, nlive, nbatch, nsteps, dlogz):
+        """Start the timer and the tqdm bar (if tqdm is installed)."""
         self.nlive, self.nbatch, self.nsteps, self.dlogz = nlive, nbatch, nsteps, dlogz
         self.t0 = self.last = time.time()
         try:
@@ -32,7 +26,7 @@ class Progress:
             self.bar = None
 
     def update(self, it, logz, logx, gap):
-        """Called from the device loop with scalar arrays (host copies)."""
+        """Show iteration it, ln Z, ln X and the gap (called once per iteration)."""
         it, logz, logx, gap = int(it), float(logz), float(logx), float(gap)
         evals = it * self.nbatch * self.nsteps
         if self.bar is not None:
@@ -50,6 +44,7 @@ class Progress:
             sys.stderr.flush()
 
     def close(self):
+        """Close the bar, or end the status line."""
         if self.bar is not None:
             self.bar.close()
         else:

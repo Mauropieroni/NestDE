@@ -1,11 +1,11 @@
-"""Tests of the adaptive-step sampler (denest.adaptive): same API and statistics as the
+"""Tests of the adaptive-step sampler (nestde.adaptive): same API and statistics as the
 fixed one."""
 
 import jax
 import jax.numpy as jnp
 import pytest
 
-from denest import adaptive as da
+from nestde import adaptive as da
 import hard_suite as hs
 
 BANDIT = {"arms": "bandit"}
@@ -40,12 +40,12 @@ def test_bandit_gaussian_evidence_and_posterior():
     assert jnp.allclose(x.std(0), 0.05, rtol=0.12, atol=0.0)
 
 
-# the under-mixing alarm is noisy at small nlive and blind to slow bias
-# (docs/ADAPTATION.md); this test asserts the bias itself
+# the under-mixing alarm is noisy at small nlive and blind to slow bias; this test
+# asserts the bias itself
 @pytest.mark.filterwarnings("ignore:under-mixing diagnostics")
 def test_bandit_correlated_gaussian_d10_low_bias():
-    """AR(1), rho=0.9, d=10, nlive = 10 d, steps = 3 d: bias small compared with the
-    error bar."""
+    """Correlated Gaussian, rho = 0.9, d = 10, N = 10 d, nsteps = 3 d: bias small
+    compared with the error bar."""
     p = hs.gaussian_ar1(d=10, s=0.05, rho=0.9)
     zs = zscores(p, range(6), nlive=100, nsteps=30, adapt=BANDIT)
     bias = zs[:, 0].mean()

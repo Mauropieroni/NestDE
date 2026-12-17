@@ -1,23 +1,17 @@
-"""Run the DE nested sampler on the hard suite (hard_suite.py) and score it against
-exact truth.
+"""Fixed-move runs on the Rosenbrock chain of hard_suite.py, scored against the exact
+per-site marginals of the transfer matrix (`score_chain`).
 
-  python hard_bench.py --problem mixture --nlive 2000 --steps-mult 2 --seeds 3 [--out
-  results/x.json]
+    python benchmarks/hard_bench.py --problem rosenbrock_chain --ndim 100 \
+        --nlive 2000 --steps-mult 2 --seeds 3 [--out results/x.json]
 
-Per run: logZ error in sigmas, evaluations, wall time, ESS, plus problem specific
-accuracy:
-  gaussian_ar1     mean error / std, std ratio, closed-form KL(truth || Gaussian fit) vs
-  iid floor
-  rosenbrock_chain per-site mean error / true std and std ratio (exact 1-D transfer
-  matrix truth)
-  mixture          total-variation distance of recovered mode weights vs exact (and vs
-  iid floor), missed modes
-  eggbox_pairs     mean 2-D marginal KL on the first pairs vs iid floor (25**pairs modes
-  in total)
+Per run: ln Z error in sigmas, evaluations, wall time, ESS, and per-site mean error /
+true std, std ratio and KDE distances of the first sites.  The distances of the paper
+(Fig. 6b) are those of problems.chain_site_js.
 """
 
 import argparse
 import json
+import os
 import time
 
 import jax
@@ -27,10 +21,17 @@ from jax.scipy.special import logsumexp
 
 import _path  # noqa: F401,E402
 
-jax.config.update("jax_enable_x64", True)
+# the exact references, e.g. of the Rosenbrock chain at large d, need double precision
+if "JAX_ENABLE_X64" not in os.environ:  # JAX_ENABLE_X64=0 keeps single precision
+    jax.config.update("jax_enable_x64", True)
 
-from denest import sampler as dn  # noqa: E402
+from nestde import sampler as dn  # noqa: E402
 import hard_suite as hs  # noqa: E402
+
+
+def _chunk_rows(d, cap=4_000_000):
+    """Rows per chunk so that a (chunk, d) temporary has at most `cap` elements."""
+    return max(1, cap // d)
 
 
 def weights(res):
@@ -39,57 +40,57 @@ def weights(res):
     return jnp.exp(lw - logsumexp(lw))
 
 
-def wmoments(x, w):
+def wmoments(x, w, chunk=None):
+    """Weighted mean and std of `x` (M, d), chunked over M.
+
+    `(x - m) ** 2` is computed `chunk` rows at a time: with M in the millions at
+    d = 100 a full (M, d) temporary would take several GB.
+    """
+    chunk = chunk or _chunk_rows(x.shape[1])
     m = w @ x
-    return m, jnp.sqrt(w @ (x - m) ** 2)
+    ss = sum(
+        w[i : i + chunk] @ (x[i : i + chunk] - m) ** 2 for i in range(0, len(x), chunk)
+    )
+    return m, jnp.sqrt(ss)
 
 
 # ---------------------------------------------------------------- per problem scoring
-def score_ar1(p, x, w, neff, rng):
-    d, cov = p.ndim, p.truth["cov"]
-    m = w @ x
-    xc = x - m
-    C = (xc * w[:, None]).T @ xc
-    Ci = jnp.linalg.inv(C)
-    dm = m - 0.5
-    kl = 0.5 * (
-        jnp.trace(Ci @ cov)
-        + dm @ Ci @ dm
-        - d
-        + jnp.linalg.slogdet(C)[1]
-        - jnp.linalg.slogdet(cov)[1]
-    )
-    xi = rng.multivariate_normal(
-        jnp.full(d, 0.5), cov, int(neff)
-    )  # iid floor, same ESS
-    Ci_ = jnp.linalg.inv(jnp.cov(xi.T))
-    Ch = jnp.cov(xi.T)
-    dmi = xi.mean(0) - 0.5
-    kl_iid = 0.5 * (
-        jnp.trace(Ci_ @ cov)
-        + dmi @ Ci_ @ dmi
-        - d
-        + jnp.linalg.slogdet(Ch)[1]
-        - jnp.linalg.slogdet(cov)[1]
-    )
-    sd = jnp.sqrt(jnp.diag(cov))
-    _, s = wmoments(x, w)
-    return dict(
-        kl=float(kl),
-        kl_iid_floor=float(kl_iid),
-        max_mean_err_over_std=float(jnp.max(jnp.abs(m - 0.5) / sd)),
-        std_ratio_mean=float(jnp.mean(s / sd)),
-        std_ratio_min=float(jnp.min(s / sd)),
-    )
+def score_chain(p, x, w, neff, rng, nsite=10, nrep=10, fair_seed=0):
+    """Posterior accuracy on `rosenbrock_chain`: x (M, d) unit-cube points with
+    normalised weights w, neff their effective sample size, rng the caller's numpy
+    Generator.  Distances are on the first `nsite` sites, x in parameter units
+    ([-lim, lim]); KL in nats; Hellinger in [0, 1], with
+    H^2 = 1/2 int (sqrt p - sqrt q)^2.
 
+    Fields: moment errors, `kl_*` and
+    `hellinger_*` (KL(exact || KDE) and Hellinger of a KDE of n = min(neff, 5000)
+    resampled points, bandwidth `h` chosen on those points) and their `*_iid_floor`.
 
-def score_chain(p, x, w, neff, rng):
+    Fair comparison (`nrep` > 0; `nrep=0` skips it).  Each of `nrep` draws resamples
+    n points with replacement from w, which repeats some; the reference is exact
+    draws from the site marginals repeated in the same way, i.e. what a perfect
+    sampler would score.  Own Generator (`fair_seed`): `rng` is not advanced.
+      h_fair            KDE bandwidth (parameter units) minimising the mean reference
+                        KL over the sites among 0.002-0.1: chosen on exact samples
+      nrep_fair         number of draws
+      unique_frac_fair  mean fraction of distinct points in a draw
+      for q in kl (KL(exact || sampler)), kl_rev (KL(sampler || exact)), hellinger:
+        {q}_mean_fair, _p05, _p95   site-mean distance of the sampler: median and
+                                    5-95% over the draws
+        {q}_mean_ref, _p05, _p95    the same for the reference
+        {q}_site_fair, {q}_site_ref per-site medians over the draws (lists, site 1
+                                    first); {q}_site_ref_p95 the reference's 95th
+                                    percentile (a sampler above it deviates there)
+      kl_usable_fair, kl_rev_usable_fair  per-site flags: that KL direction is
+                        reliable where its reference median is below 2 x 4 H^2 (else
+                        it is set by a few points in the tails)
+    """
     lim = p.truth["lim"]
     xp = -lim + 2 * lim * x
     m, s = wmoments(xp, w)
     tm, ts = p.truth["mean"], p.truth["std"]
     err = jnp.abs(m - tm) / ts
-    return dict(
+    out = dict(
         max_mean_err_over_std=float(err.max()),
         mean_mean_err_over_std=float(err.mean()),
         iid_expected_mean_err=float(jnp.sqrt(2 / jnp.pi / neff)),
@@ -98,100 +99,157 @@ def score_chain(p, x, w, neff, rng):
         std_ratio_max=float(jnp.max(s / ts)),
     )
 
-
-def score_mixture(p, x, w, neff, rng):
-    t = p.truth
-    c, sig, wt = t["centres"], t["sigmas"], t["weights"]
-    # responsibility argmax in chunks (n x m x d is large)
-    idx = []
-    for i in range(0, len(x), 2000):
-        z = (x[i : i + 2000, None, :] - c[None]) / sig[None]
-        idx.append(jnp.argmax(t["lognorm"][None] - 0.5 * jnp.sum(z**2, -1), 1))
-    got = jnp.bincount(jnp.concatenate(idx), weights=w, length=len(wt))
-    tv = 0.5 * jnp.abs(got - wt).sum()
-    floor = jnp.mean(
-        jnp.array(
-            [
-                0.5 * jnp.abs(rng.multinomial(int(neff), wt) / neff - wt).sum()
-                for _ in range(50)
-            ]
-        )
-    )
-    big = wt > 0.01
-    return dict(
-        tv=float(tv),
-        tv_iid_floor=float(floor),
-        modes_found=int((got > 0).sum()),
-        modes_total=len(wt),
-        big_modes_missed=int(jnp.sum(big & (got == 0))),
-        max_abs_weight_err=float(jnp.abs(got - wt).max()),
-    )
-
-
-def score_egg(p, x, w, neff, rng, npair=10, G=200):
-    g = (jnp.arange(G) + 0.5) / G
-    UU = jnp.stack(jnp.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
-    ll = (2 + jnp.cos(5 * jnp.pi * UU[:, 0]) * jnp.cos(5 * jnp.pi * UU[:, 1])) ** 5
-    logp = ll - logsumexp(ll) - jnp.log(1.0 / G**2)  # density on the unit square
-    prob = jnp.exp(logp) / G**2
-    cell = 1.0 / G**2
+    # exact 1-D marginals of the first `nsite` sites (transfer matrix of
+    # hard_suite.rosenbrock_chain) against a 1-D KDE of the recovered samples
+    nsite = min(nsite, p.ndim)
+    grid = p.truth["marginal_grid"]  # (G,)
+    marg = p.truth["marginals"]  # (d, G), density (not probability mass)
+    G = grid.shape[0]
+    hcell = float(grid[1] - grid[0])
 
     @jax.jit
-    def kde(xs, ws, h):
-        def one(ch):
-            d2 = jnp.sum((ch[:, None, :] - xs[None]) ** 2, -1)
-            return logsumexp(-0.5 * d2 / h**2 + jnp.log(ws)[None], 1)
+    def kde_1d(xs, ws, bw):
+        chunk = _chunk_rows(len(xs))  # bound the (chunk, len(xs)) temporary
+
+        def one(gc):
+            d2 = (gc[:, None] - xs[None]) ** 2
+            return logsumexp(-0.5 * d2 / bw**2 + jnp.log(ws)[None], 1)
 
         return jnp.concatenate(
-            [one(UU[i : i + 5000]) for i in range(0, len(UU), 5000)]
-        ) - jnp.log(2 * jnp.pi * h**2)
+            [one(grid[i : i + chunk]) for i in range(0, G, chunk)]
+        ) - jnp.log(jnp.sqrt(2 * jnp.pi) * bw)
 
-    def kl(xs, ws, h):
-        lq = kde(xs, ws, h)
-        lq = lq - jnp.log(jnp.sum(jnp.exp(lq)) * cell)
-        return float(jnp.sum(jnp.exp(logp) * (logp - lq)) * cell)
+    def kl_hell(site, xs, ws, bw):
+        logp_true = jnp.log(jnp.maximum(marg[site], 1e-300))
+        lq = kde_1d(xs, ws, bw)
+        lq = lq - jnp.log(jnp.sum(jnp.exp(lq)) * hcell)
+        kl_ = float(jnp.sum(marg[site] * (logp_true - lq)) * hcell)
+        hell_ = float(
+            jnp.sqrt(
+                jnp.clip(
+                    0.5
+                    * jnp.sum((jnp.sqrt(marg[site]) - jnp.exp(0.5 * lq)) ** 2)
+                    * hcell,
+                    0.0,
+                    1.0,
+                )
+            )
+        )
+        return kl_, hell_
 
-    n = int(neff)
-    n = min(n, 5000)
-    xi = jnp.stack(
-        [
-            UU[rng.choice(len(UU), n, p=prob)] + (rng.random((n, 2)) - 0.5) / G
-            for _ in range(npair)
-        ]
+    n = min(int(neff), 5000)
+    sel = rng.choice(len(w), n, p=np.asarray(w / w.sum()))
+    ws_sel = jnp.full(n, 1.0 / n)
+    bws = [0.01, 0.02, 0.05, 0.1]
+    bw = bws[
+        int(jnp.argmin(jnp.array([kl_hell(0, xp[sel, 0], ws_sel, b)[0] for b in bws])))
+    ]
+
+    ours = [kl_hell(k, xp[sel, k], ws_sel, bw) for k in range(nsite)]
+    # iid floor: draws from the exact marginal
+    iid = []
+    for k in range(nsite):
+        probs = np.asarray(marg[k] / marg[k].sum())
+        xi = np.asarray(grid)[rng.choice(G, n, p=probs)] + (rng.random(n) - 0.5) * hcell
+        iid.append(kl_hell(k, jnp.asarray(xi), ws_sel, bw))
+    ours_kl, ours_hell = zip(*ours)
+    iid_kl, iid_hell = zip(*iid)
+    out.update(
+        kl_mean=float(np.mean(ours_kl)),
+        kl_max=float(np.max(ours_kl)),
+        kl_iid_floor=float(np.mean(iid_kl)),
+        hellinger_mean=float(np.mean(ours_hell)),
+        hellinger_max=float(np.max(ours_hell)),
+        hellinger_iid_floor=float(np.mean(iid_hell)),
+        h=bw,
     )
-    wi = jnp.full(n, 1.0 / n)
-    hs_ = [0.004, 0.008, 0.016]
-    h = hs_[int(jnp.argmin(jnp.array([kl(xi[0], wi, h) for h in hs_])))]
-    # resample to <= 5000 equally weighted points: the KDE cost is grid x samples
-    sel = rng.choice(len(w), min(n, 5000), p=w / w.sum())
-    xs, ws = x[sel], jnp.full(len(sel), 1.0 / len(sel))
-    ours = [kl(xs[:, 2 * k : 2 * k + 2], ws, h) for k in range(npair)]
-    iid = [kl(xi[k], wi, h) for k in range(npair)]
-    return dict(
-        kl_mean=float(jnp.mean(jnp.array(ours))),
-        kl_max=float(jnp.max(jnp.array(ours))),
-        kl_iid_floor=float(jnp.mean(jnp.array(iid))),
-        h=h,
-    )
+    if nrep:
+        out.update(
+            _chain_fair(marg, grid, hcell, kde_1d, xp, w, n, nsite, nrep, fair_seed)
+        )
+    return out
 
 
-SCORE = dict(
-    gaussian_ar1=score_ar1,
-    rosenbrock_chain=score_chain,
-    mixture=score_mixture,
-    eggbox_pairs=score_egg,
-)
+def _chain_fair(marg, grid, hcell, kde_1d, xp, w, n, nsite, nrep, seed):
+    """Fair version of score_chain's 1-D comparison (new fields only).
+
+    The sampler's weighted points are drawn with replacement (n per draw), which
+    repeats some of them; the reference is exact points repeated in the same way
+    (as many fresh draws from the exact marginal as the draw had distinct points,
+    each repeated as often as its counterpart), i.e. what a perfect sampler would
+    score.  The KDE bandwidth is the one minimising the mean reference KL over the
+    sites, so it is chosen on exact samples.  `nrep` independent draws give the
+    median and 5-95% range.  Own Generator (`seed`): the caller's `rng` is not
+    advanced.
+    """
+    fr = np.random.default_rng(seed)
+    G = grid.shape[0]
+    wn = np.asarray(w / w.sum())
+    ws = jnp.full(n, 1.0 / n)
+
+    def exact(k, size):  # iid draws from site k's exact marginal, as in the iid floor
+        pk = np.asarray(marg[k] / marg[k].sum())
+        jitter = (fr.random(size) - 0.5) * hcell
+        return np.asarray(grid)[fr.choice(G, size, p=pk)] + jitter
+
+    @jax.jit
+    def _dists(pk, xs, bw):
+        logp = jnp.log(jnp.maximum(pk, 1e-300))
+        lq = kde_1d(xs, ws, bw)
+        lq = lq - jnp.log(jnp.sum(jnp.exp(lq)) * hcell)
+        q = jnp.exp(lq)
+        h2 = 0.5 * jnp.sum((jnp.sqrt(pk) - jnp.sqrt(q)) ** 2) * hcell
+        return jnp.stack(
+            [
+                jnp.sum(pk * (logp - lq)) * hcell,
+                jnp.sum(q * (lq - logp)) * hcell,
+                jnp.sqrt(jnp.clip(h2, 0.0, 1.0)),
+            ]
+        )
+
+    def dists(k, xs, bw):  # KL(exact || q), KL(q || exact), Hellinger
+        return np.asarray(_dists(marg[k], jnp.asarray(xs), bw))
+
+    reps = []
+    for _ in range(nrep):
+        idx = fr.choice(len(wn), n, p=wn)
+        cnt = np.unique(idx, return_counts=True)[1]
+        dup = [np.repeat(exact(k, len(cnt)), cnt) for k in range(nsite)]
+        reps.append((idx, len(cnt), dup))
+    bws = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1]
+    ref_kl = [
+        np.mean([dists(k, r[2][k], b)[0] for r in reps for k in range(nsite)])
+        for b in bws
+    ]
+    bw = bws[int(np.argmin(ref_kl))]
+    # (nrep, nsite, 3): KL(exact || q), KL(q || exact), Hellinger
+    ours = np.array([[dists(k, xp[r[0], k], bw) for k in range(nsite)] for r in reps])
+    ref = np.array([[dists(k, r[2][k], bw) for k in range(nsite)] for r in reps])
+    uniq = float(np.mean([r[1] for r in reps]) / n)
+    out = dict(h_fair=bw, nrep_fair=nrep, unique_frac_fair=uniq)
+    four_h2 = 4 * np.median(ref[..., 2], 0) ** 2
+    for j, q in enumerate(("kl", "kl_rev", "hellinger")):
+        a, b = ours[..., j], ref[..., j]
+        out[f"{q}_mean_fair"] = float(np.median(a.mean(1)))
+        lo, hi = np.percentile(a.mean(1), [5, 95])
+        out[f"{q}_mean_fair_p05"], out[f"{q}_mean_fair_p95"] = float(lo), float(hi)
+        out[f"{q}_mean_ref"] = float(np.median(b.mean(1)))
+        lo, hi = np.percentile(b.mean(1), [5, 95])
+        out[f"{q}_mean_ref_p05"], out[f"{q}_mean_ref_p95"] = float(lo), float(hi)
+        out[f"{q}_site_fair"] = np.median(a, 0).tolist()  # per-site medians
+        out[f"{q}_site_ref"] = np.median(b, 0).tolist()
+        out[f"{q}_site_ref_p95"] = np.percentile(b, 95, 0).tolist()
+        if q != "hellinger":  # usable: reference KL not set by a few tail points
+            out[f"{q}_usable_fair"] = (np.median(b, 0) < 2 * four_h2).tolist()
+    return out
 
 
-def build(name, d, kw):
-    if name == "gaussian_ar1":
-        return hs.gaussian_ar1(d=d)
+SCORE = dict(rosenbrock_chain=score_chain)
+
+
+def build(name, d):
     if name == "rosenbrock_chain":
         return hs.rosenbrock_chain(d=d)
-    if name == "mixture":
-        return hs.mixture(d=d, m=kw.get("modes", 64))
-    if name == "eggbox_pairs":
-        return hs.eggbox_pairs(pairs=d // 2)
     raise ValueError(name)
 
 
@@ -199,7 +257,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--problem", required=True, choices=list(SCORE))
     ap.add_argument("--ndim", type=int, default=100)
-    ap.add_argument("--modes", type=int, default=64)
     ap.add_argument("--nlive", type=int, default=2000)
     ap.add_argument(
         "--batch-frac", type=float, default=0.5, help="nbatch = nlive * batch_frac"
@@ -215,11 +272,18 @@ def main():
         default=800,
         help="dead buffer = mult * nlive points",
     )
+    ap.add_argument(
+        "--clustering",
+        action="store_true",
+        help="clustering of the survivors and jumps between clusters (optional move)",
+    )
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
 
-    p = build(a.problem, a.ndim, dict(modes=a.modes))
-    nb, m = int(a.nlive * a.batch_frac), int(a.steps_mult * p.ndim)
+    p = build(a.problem, a.ndim)
+    m = int(a.steps_mult * p.ndim)
+
+    nb = int(a.nlive * a.batch_frac)
     print(
         f"# {p.name} d={p.ndim} true logZ={p.logz:.3f} nlive={a.nlive} nbatch="
         f"{nb} nsteps={m} devices={jax.devices()}",
@@ -233,6 +297,7 @@ def main():
         nsteps=m,
         dlogz=a.dlogz,
         max_dead=a.max_dead_mult * a.nlive,
+        clustering=a.clustering,
     )
     rng = np.random.default_rng(0)
     rows = []
@@ -277,6 +342,7 @@ def main():
                 nlive=a.nlive,
                 nbatch=nb,
                 nsteps=m,
+                clustering=a.clustering,
                 device=str(jax.devices()[0]),
                 runs=rows,
             ),

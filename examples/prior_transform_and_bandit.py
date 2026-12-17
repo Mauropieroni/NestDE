@@ -1,20 +1,19 @@
-"""Physical priors and the recommended adaptive kernel on a correlated 20-D Gaussian.
+"""A prior transform and the adaptive moves on a 20-dimensional correlated Gaussian.
 
-`prior_transform` maps the unit cube to parameter space; `denest.adaptive` with the
-step/crossover bandit and nsteps = 3 * ndim is the tested default for correlated
-targets (docs/ADAPTATION.md).
+`prior_transform` maps the unit hypercube to the parameters (here a uniform prior on
+[-5, 5]^d); `nestde.adaptive.make_sampler` uses the adaptive moves, the default.
 """
 
 import jax
 import jax.numpy as jnp
 
-from denest import adaptive, evidence, posterior
+from nestde import adaptive, evidence, posterior
 
 jax.config.update("jax_enable_x64", True)
 
 d, rho = 20, 0.9
 idx = jnp.arange(d)
-# AR(1) covariance in parameter space
+# correlated Gaussian: covariance 0.3^2 rho^|i-j| in parameter space
 cov = 0.3**2 * rho ** jnp.abs(idx[:, None] - idx[None])
 prec_chol = jnp.linalg.cholesky(jnp.linalg.inv(cov))
 lo, hi = -5.0, 5.0  # uniform prior box for every parameter

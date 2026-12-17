@@ -1,11 +1,11 @@
-"""API / bookkeeping tests of denest.sampler on small, fast problems (exact truth
+"""API / bookkeeping tests of nestde.sampler on small, fast problems (exact truth
 known)."""
 
 import jax
 import jax.numpy as jnp
 import pytest
 
-from denest import sampler as dn
+from nestde import sampler as dn
 
 D, S = 3, 0.05
 TRUE = D * jnp.log(S * jnp.sqrt(2 * jnp.pi))  # Gaussian well inside the unit cube

@@ -3,8 +3,8 @@
 import jax
 import jax.numpy as jnp
 
-from denest import sampler as dn
-from denest.sampler import Result
+from nestde import sampler as dn
+from nestde.sampler import Result
 
 KEY = jax.random.key(0)
 
