@@ -19,6 +19,14 @@ url: "https://github.com/Mauropieroni/NestDE"
 preferred-citation:
   type: article
   title: "Batched nested sampling with adaptive differential-evolution moves"
+  url: "https://arxiv.org/abs/2612.27379"
+  doi: "10.48550/arXiv.2612.27379"
+  year: 2026
+  month: 12
+  identifiers:
+    - type: other
+      value: "arXiv:2612.27379"
+      description: "arXiv identifier"
   authors:
     - family-names: "Alvey"
       given-names: "James"

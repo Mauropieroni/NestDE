@@ -1,6 +1,8 @@
 # NestDE
 
-NestDE is a nested sampler for Bayesian evidence and posterior estimation, written in JAX (Python package `nestde`). It implements NS-ADE, the algorithm of the paper "Batched nested sampling with adaptive differential-evolution moves": new live points are drawn with differential-evolution (DE) moves, in which a copy of a surviving live point moves along the difference between two other live points, so that the moves follow the scale and the correlations of the posterior without a covariance matrix. Each iteration replaces a batch of K of the N live points and moves all K points with one array operation and one batched likelihood call, so that a run is a single compiled loop that runs well on GPUs. The user provides the log-likelihood of one point as a JAX function and, optionally, a prior transform.
+[![arXiv](https://img.shields.io/badge/arXiv-2612.27379-b31b1b.svg)](https://arxiv.org/abs/2612.27379)
+
+NestDE is a nested sampler for Bayesian evidence and posterior estimation, written in JAX (Python package `nestde`). It implements NS-ADE, the algorithm of the paper ["Batched nested sampling with adaptive differential-evolution moves"](https://arxiv.org/abs/2612.27379): new live points are drawn with differential-evolution (DE) moves, in which a copy of a surviving live point moves along the difference between two other live points, so that the moves follow the scale and the correlations of the posterior without a covariance matrix. Each iteration replaces a batch of K of the N live points and moves all K points with one array operation and one batched likelihood call, so that a run is a single compiled loop that runs well on GPUs. The user provides the log-likelihood of one point as a JAX function and, optionally, a prior transform.
 
 ![One NS-ADE iteration after another](assets/animations/nestde_iteration.gif)
 
@@ -163,12 +165,17 @@ assets/        README animations (assets/animations/make_animations.py regenerat
 
 ## How to cite
 
-The method and the benchmarks are described in the paper "Batched nested sampling with adaptive differential-evolution moves" by James Alvey, Chiara Cecchini and Mauro Pieroni. If you use NestDE, please cite:
+The method and the benchmarks are described in the paper "Batched nested sampling with adaptive differential-evolution moves" ([arXiv:2612.27379](https://arxiv.org/abs/2612.27379)) by James Alvey, Chiara Cecchini and Mauro Pieroni. If you use NestDE, please cite:
 
 ```bibtex
-@article{NestDE,
+@article{Alvey:2026wpg,
     author = "Alvey, James and Cecchini, Chiara and Pieroni, Mauro",
-    title  = "{Batched nested sampling with adaptive differential-evolution moves}"
+    title = "{Batched nested sampling with adaptive differential-evolution moves}",
+    eprint = "2612.27379",
+    archivePrefix = "arXiv",
+    primaryClass = "astro-ph.IM",
+    month = "12",
+    year = "2026"
 }
 ```
 
